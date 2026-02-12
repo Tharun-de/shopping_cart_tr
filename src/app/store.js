@@ -8,3 +8,12 @@ export const store = configureStore({
     cart:cartSlice
   },
 })
+
+store.subscribe(() => {
+  try {
+    const cart = store.getState().cart.cart
+    localStorage.setItem('cart', JSON.stringify(cart))
+  } catch {
+    // ignore
+  }
+})

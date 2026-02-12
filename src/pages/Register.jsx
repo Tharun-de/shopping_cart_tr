@@ -1,9 +1,9 @@
 import React, { useState } from 'react'
 import { Eye, EyeOff, ShoppingCart, Mail, Lock, User } from 'lucide-react'
 import toast from "react-hot-toast"
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 
-const Register = () => {
+const Register = ({ getUser }) => {
   const initialData = {
     name: "",
     email: "",
@@ -14,6 +14,8 @@ const Register = () => {
   const [loading, setLoading] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
   const navigate = useNavigate()
+  const { search } = useLocation()
+  const next = new URLSearchParams(search).get('next') || '/'
 
   const handleChange = (e) => {
     const { name, value } = e.target
@@ -43,7 +45,10 @@ const Register = () => {
       if (data.success) {
         setFormData(initialData)
         toast.success(data.message)
-        navigate("/login")
+        if (typeof getUser === 'function') {
+          await getUser()
+        }
+        navigate(next)
       } else {
         toast.error(data.message)
       }
@@ -162,7 +167,7 @@ const Register = () => {
               Already have an account?{' '}
               <button
                 className='text-blue-600 hover:text-blue-800 font-semibold transition-colors duration-300 hover:underline'
-                onClick={() => navigate("/login")}
+                onClick={() => navigate(`/login?next=${encodeURIComponent(next)}`)}
               >
                 Sign In
               </button>

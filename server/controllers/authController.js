@@ -1,45 +1,71 @@
-const User = require("../models/user")
 const bcrypt = require('bcrypt')
 const jwt = require('jsonwebtoken')
 const nodemailer = require("nodemailer");
 const crypto = require("crypto");
+const mongoose = require('mongoose')
+const User = require('../models/user')
+
+const isNonEmptyString = (v) => typeof v === 'string' && v.trim().length > 0
+
+const cookieOptions = () => {
+    const isProd = process.env.NODE_ENV === 'production'
+    return {
+        httpOnly: true,
+        secure: isProd, // in dev (http://localhost) must be false
+        sameSite: isProd ? 'none' : 'lax',
+        path: '/',
+    }
+}
+
+const setAuthCookie = (res, token) => {
+    res.cookie('token', token, {
+        ...cookieOptions(),
+        maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
+    })
+}
 
 const register = async(req,res) =>{
     try{
-        const {name,email,password} = req.body;
+        const { name, email, password } = req.body || {}
 
-        if(!name || !email || !password){
-            return res.status(400).json({
+        if (!isNonEmptyString(name) || !isNonEmptyString(email) || !isNonEmptyString(password)) {
+            return res.status(400).json({ success:false, message:"Name, email and password are required." })
+        }
+        if (password.trim().length < 6) {
+            return res.status(400).json({ success:false, message:"Password must be at least 6 characters." })
+        }
+        if (mongoose.connection.readyState !== 1) {
+            return res.status(503).json({
                 success:false,
-                message:"All fields are required."
+                message:"Database not connected. Start MongoDB and try again."
             })
         }
-        const user = await User.findOne({email})
-        
-        if(user){
-            return res.status(400).json({
-                success:false,
-                message:"Email already exist."
-            })
+
+        const normalizedEmail = email.trim().toLowerCase()
+        const existing = await User.findOne({ email: normalizedEmail })
+        if (existing) {
+            return res.status(409).json({ success:false, message:"User already exists. Please login." })
         }
 
-        const hashedPassword = await bcrypt.hash(password,10)
-
-        const newUser = new User({
-            name,
-            email,
-            password:hashedPassword
+        const hashed = await bcrypt.hash(password, 10)
+        const user = await User.create({
+            name: name.trim(),
+            email: normalizedEmail,
+            password: hashed,
+            role: 'user',
+            cart: [],
         })
 
-        await newUser.save()
+        const token = jwt.sign({ id: user._id.toString(), role: user.role }, process.env.JWT_SECRET, { expiresIn: '7d' })
+        setAuthCookie(res, token)
 
-        res.status(201).json({
+        return res.status(201).json({
             success:true,
-            message:"Account Created."
+            message:"Registration successful.",
         })
 
     }catch(error){
-        res.status(500).json({
+        return res.status(500).json({
             success:false,
             message:error.message
         })
@@ -47,107 +73,50 @@ const register = async(req,res) =>{
 }
 
 const forgotPassword = async(req,res) =>{
-    try {
-        const { email } = req.body;
-    
-        if (!email) {
-        return res.status(400).json({ message: "Email is required" });
-        }
-    
-        const user = await User.findOne({ email });
-        if (!user) {
-        return res.status(404).json({ message: "User not found" });
-        }
-    
-        const resetToken = crypto.randomBytes(32).toString("hex");
-    
-        user.resetPasswordToken = crypto
-        .createHash("sha256")
-        .update(resetToken)
-        .digest("hex");
-    
-        user.resetPasswordExpires = Date.now() + 15 * 60 * 1000;
-    
-        await user.save();
-    
-        const resetUrl = `${process.env.FRONTEND_URL}/reset-password/${resetToken}`;
-    
-        const transporter = nodemailer.createTransport({
-        host: process.env.EMAIL_HOST,
-        port: process.env.EMAIL_PORT,
-        secure: false,
-        auth: {
-            user: process.env.EMAIL_USER,
-            pass: process.env.EMAIL_PASS,
-        },
-        });
-    
-        const message = `
-        <h3>Password Reset Request</h3>
-        <p>You requested to reset your password.</p>
-        <p>Click the link below to reset it:</p>
-        <a href="${resetUrl}">${resetUrl}</a>
-        <p>This link will expire in 15 minutes.</p>
-        `;
-    
-        await transporter.sendMail({
-        from: `"Support Team" <${process.env.EMAIL_USER}>`,
-        to: email,
-        subject: "Password Reset",
-        html: message,
-        });
-    
-        res.json({ message: "Password reset email sent" });
-    } catch (error) {
-        console.error(error);
-        res.status(500).json({ message: "Server error" });
+    try{
+        // Frontend doesn't currently use this; keep a safe placeholder.
+        return res.status(501).json({
+            success:false,
+            message:"Forgot password not implemented yet."
+        })
+    }catch(error){
+        return res.status(500).json({ success:false, message:error.message })
     }
 }
 
 const login = async(req,res) =>{
     try{
+        const { email, password } = req.body || {}
 
-        const {email,password} = req.body;
-
-        if(!email || !password){
-            return res.status(400).json({
-                success:false,
-                message:"All fields are required."
-            })
+        if (!isNonEmptyString(email) || !isNonEmptyString(password)) {
+            return res.status(400).json({ success:false, message:"Email and password are required." })
         }
-        const user = await User.findOne({email})
-
-        if(!user){
-            return res.status(404).json({
+        if (mongoose.connection.readyState !== 1) {
+            return res.status(503).json({
                 success:false,
-                message:"User not found."
+                message:"Database not connected. Start MongoDB and try again."
             })
         }
 
-        const comparePassword = await bcrypt.compare(password,user.password)
-
-        if(!comparePassword){
-            return res.status(400).json({
-                success:false,
-                message:"Wrong email or password."
-            })
+        const user = await User.findOne({ email: email.trim().toLowerCase() })
+        if (!user) {
+            return res.status(401).json({ success:false, message:"Invalid credentials." })
         }
-        const token = jwt.sign({id:user._id},process.env.JWT_SECRET,{expiresIn:'1h'})
-        res.cookie('token',token,{
-            httpOnly:true,
-            secure:true,
-            sameSite:'none',
-            expires:new Date(Date.now()+3600000)
-        })
-       
-        res.status(200).json({
+
+        const ok = await bcrypt.compare(password, user.password)
+        if (!ok) {
+            return res.status(401).json({ success:false, message:"Invalid credentials." })
+        }
+
+        const token = jwt.sign({ id: user._id.toString(), role: user.role }, process.env.JWT_SECRET, { expiresIn: '7d' })
+        setAuthCookie(res, token)
+
+        return res.status(200).json({
             success:true,
-            message:"Login Successfull."
+            message:"Login successful."
         })
-
-
     }catch(error){
-        res.status(500).json({
+        return res.status(500).json({
             success:false,
             message:error.message
         })
@@ -156,12 +125,7 @@ const login = async(req,res) =>{
 
 const logout = async(req,res) =>{
     try{
-        res.clearCookie('token',{
-            httpOnly:true,
-            secure:true,
-            sameSite:'none',
-            expires:new Date(Date.now())
-        })
+        res.clearCookie('token', cookieOptions())
 
         res.status(200).json({
             success:true,
@@ -178,10 +142,14 @@ const logout = async(req,res) =>{
 
 const getUser = async(req,res) =>{
     try{
-        const userId = req.id;
+        if (mongoose.connection.readyState !== 1) {
+            return res.status(503).json({
+                success:false,
+                message:"Database not connected. Start MongoDB and try again."
+            })
+        }
 
-        const user = await User.findById(userId).select("-password")
-
+        const user = await User.findById(req.id).select('-password')
         if(!user){
             return res.status(404).json({
                 success:false,
@@ -189,13 +157,17 @@ const getUser = async(req,res) =>{
             })
         }
 
-        res.status(200).json({
+        // Ensure cart is always an array (frontend expects this sometimes)
+        const safeUser = user.toObject()
+        if (!Array.isArray(safeUser.cart)) safeUser.cart = []
+
+        return res.status(200).json({
             success:true,
-            user
+            user: safeUser
         })
 
     }catch(error){
-        res.status(500).json({
+        return res.status(500).json({
             success:false,
             message:error.message
         })

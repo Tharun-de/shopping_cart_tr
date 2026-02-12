@@ -1,15 +1,13 @@
 import React, { useEffect, useState } from 'react'
-import Products from './Products'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import toast from "react-hot-toast"
-import { useDispatch, useSelector } from "react-redux"
+import { useDispatch } from "react-redux"
 import Loader from '../components/Loader'
 import { addToCart } from '../app/slices/cartSlice'
 const ProductDetails = () => {
     const { id } = useParams()
     const [product, setProduct] = useState(null)
     const [loading, setLoading] = useState(true)
-    const user = useSelector(state => state.auth.user)
     const dispatch = useDispatch()
     const navigate = useNavigate()
     const [quantity, setQuantity] = useState(1)
@@ -35,10 +33,6 @@ const ProductDetails = () => {
     }, [id])
 
     const handleAddToCart = async () => {
-        if (!user) {
-            return toast.error("You are not logged in.")
-        }
-
         const payload = {
             id: product.id, 
             title: product.title, 
@@ -49,33 +43,15 @@ const ProductDetails = () => {
         }
         
         try {
-            const res = await fetch(`${import.meta.env.VITE_SERVER_URL}/api/cart/add`, {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json"
-                },
-                credentials: 'include',
-                body: JSON.stringify(payload)
-            })
-            const data = await res.json()
-
-            if (data.success) {
-                toast.success(data.message)
-                dispatch(addToCart({
-                    id: product.id,
-                    title: product.title,
-                    description: product.description,
-                    image: product.thumbnail,
-                    price: product.price,
-
-                }))
-                navigate("/cart")
-            } else {
-                toast.error(data.message)
-            }
+            setIsLoading(true)
+            dispatch(addToCart(payload))
+            toast.success('Added to cart')
+            navigate("/cart")
         } catch (error) {
             toast.error(error.message)
             console.log(error)
+        } finally {
+            setIsLoading(false)
         }
     }
 

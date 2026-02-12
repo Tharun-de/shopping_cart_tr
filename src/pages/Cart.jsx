@@ -1,55 +1,50 @@
 import React, { useState } from 'react'
 import { useSelector } from 'react-redux'
 import CartItem from '../components/CartItem'
-import toast from "react-hot-toast"
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
+import toast from 'react-hot-toast'
 
 const Cart = () => {
+  const navigate = useNavigate()
   const user = useSelector((state) => state.auth.user)
   const items = useSelector((state) => state.cart.cart)
   const totalPrice = items.reduce((total, item) => total + item.price * item.quantity, 0);
 
-  const [loading, setLoading] = useState(false)
+  const [isBuyAllOpen, setIsBuyAllOpen] = useState(false)
+  const [buyAllLoading, setBuyAllLoading] = useState(false)
 
-  const orderNow = async () => {
-    try {
-      setLoading(true)
-      const res = await fetch(`${import.meta.env.VITE_SERVER_URL}/api/cart/checkout`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json"
-        },
-        credentials: 'include',
-        body: JSON.stringify({ items })
-      })
-
-      const data = await res.json()
-      if (data.success) {
-        window.location.href = data.url;
-      } else {
-        toast.error('Order failed: ' + data.message);
-      }
-    } catch (error) {
-      toast.error('Order failed: ' + error.message);
-    } finally {
-      setLoading(false)
+  const openBuyAll = () => {
+    if (!items || items.length === 0) return
+    if (!user) {
+      toast.error('Please login to continue checkout.')
+      navigate('/login?next=/checkout')
+      return
     }
+    setIsBuyAllOpen(true)
   }
 
-  if (!user) {
-    return (
-      <div className='min-h-screen flex items-center justify-center '>
-        <div className='p-8 rounded-2xl shadow-xl text-center max-w-md mx-4'>
-          <div className='w-16 h-16 bg-blue-100 rounded-full flex items-center justify-center mx-auto mb-4'>
-            <svg className='w-8 h-8 text-blue-600' fill='none' stroke='currentColor' viewBox='0 0 24 24'>
-              <path strokeLinecap='round' strokeLinejoin='round' strokeWidth={2} d='M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z' />
-            </svg>
-          </div>
-          <h3 className='text-xl font-semibold text-gray-900 mb-2'>Authentication Required</h3>
-          <p className='text-gray-600'>Please log in to view your cart.</p>
-        </div>
-      </div>
-    )
+  const confirmBuyAll = async () => {
+    try {
+      setBuyAllLoading(true)
+      const res = await fetch(`${import.meta.env.VITE_SERVER_URL}/api/orders/preview`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        // send purchase data; backend validates against server-side cart
+        body: JSON.stringify({ items }),
+      })
+      const data = await res.json()
+      if (!data.success) {
+        return toast.error(data.message || 'Could not proceed.')
+      }
+
+      setIsBuyAllOpen(false)
+      navigate('/checkout')
+    } catch (error) {
+      toast.error(error.message || 'Could not proceed.')
+    } finally {
+      setBuyAllLoading(false)
+    }
   }
 
   if (items.length === 0) {
@@ -82,7 +77,45 @@ const Cart = () => {
 
         <h1 className='text-2xl font-bold mb-8 text-center'>Your Cart ({items.length} )</h1>
 
+        {/* BuyALL Confirmation Modal */}
+        {isBuyAllOpen && (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 px-4"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Confirm BuyALL"
+            onClick={() => !buyAllLoading && setIsBuyAllOpen(false)}
+          >
+            <div
+              className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <h3 className="text-xl font-bold mb-2">Confirm purchase</h3>
+              <p className="text-gray-600 mb-6">
+                Total for all cart items:
+                <span className="ml-2 font-semibold text-gray-900">${totalPrice.toFixed(2)}</span>
+              </p>
 
+              <div className="flex gap-3">
+                <button
+                  className={`flex-1 rounded-xl py-3 font-bold text-white shadow-lg transition-all ${buyAllLoading ? 'bg-gray-400 cursor-not-allowed' : 'bg-green-600 hover:bg-green-700'
+                    }`}
+                  onClick={confirmBuyAll}
+                  disabled={buyAllLoading}
+                >
+                  {buyAllLoading ? 'Processing...' : 'Yes'}
+                </button>
+                <button
+                  className="flex-1 rounded-xl py-3 font-bold border border-gray-300 hover:bg-gray-50 disabled:opacity-60"
+                  onClick={() => setIsBuyAllOpen(false)}
+                  disabled={buyAllLoading}
+                >
+                  No
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
 
         <div className="flex flex-wrap gap-8 max-w-7xl mx-auto">
           {/* Cart Items */}
@@ -127,34 +160,42 @@ const Cart = () => {
                   </div>
                 </div>
 
-                {/* Checkout Button */}
+                {/* Proceed to Checkout */}
                 <button
-                  className={`w-full py-4 px-6 rounded-xl font-bold text-lg transition-all duration-300 transform hover:scale-105 focus:outline-none focus:ring-4 focus:ring-green-300 shadow-lg hover:shadow-xl ${loading
-                      ? 'bg-gray-400 cursor-not-allowed'
-                      : 'bg-gradient-to-r from-green-500 to-teal-600 hover:from-green-600 hover:to-teal-700 text-white'
+                  className={`w-full py-4 px-6 rounded-xl font-bold text-lg transition-all duration-300 transform hover:scale-105 focus:outline-none focus:ring-4 focus:ring-green-300 shadow-lg hover:shadow-xl ${items.length === 0
+                    ? 'bg-gray-200 text-gray-500 cursor-not-allowed'
+                    : 'bg-gradient-to-r from-green-500 to-teal-600 hover:from-green-600 hover:to-teal-700 text-white'
                     }`}
-                  onClick={orderNow}
-                  disabled={loading}
+                  onClick={() => {
+                    if (!user) {
+                      toast.error('Please login to continue checkout.')
+                      navigate('/login?next=/checkout')
+                      return
+                    }
+                    navigate('/checkout')
+                  }}
+                  disabled={items.length === 0}
                 >
-                  {loading ? (
-                    <div className='flex items-center justify-center'>
-                      <svg className='animate-spin -ml-1 mr-3 h-5 w-5 text-white' fill='none' viewBox='0 0 24 24'>
-                        <circle className='opacity-25' cx='12' cy='12' r='10' stroke='currentColor' strokeWidth='4'></circle>
-                        <path className='opacity-75' fill='currentColor' d='M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z'></path>
-                      </svg>
-                      Processing...
-                    </div>
-                  ) : (
-                    <div className='flex items-center justify-center'>
-                      <svg className='w-5 h-5 mr-2' fill='none' stroke='currentColor' viewBox='0 0 24 24'>
-                        <path strokeLinecap='round' strokeLinejoin='round' strokeWidth={2} d='M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z' />
-                      </svg>
-                      Secure Checkout
-                    </div>
-                  )}
+                  <div className='flex items-center justify-center'>
+                    <svg className='w-5 h-5 mr-2' fill='none' stroke='currentColor' viewBox='0 0 24 24'>
+                      <path strokeLinecap='round' strokeLinejoin='round' strokeWidth={2} d='M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z' />
+                    </svg>
+                    Proceed to Checkout
+                  </div>
                 </button>
 
-               
+                {/* BuyALL Button */}
+                <button
+                  className={`w-full py-4 px-6 rounded-xl font-bold text-lg transition-all duration-300 transform hover:scale-105 focus:outline-none focus:ring-4 focus:ring-blue-300 shadow-lg hover:shadow-xl ${items.length === 0
+                    ? 'bg-gray-200 text-gray-500 cursor-not-allowed'
+                    : 'bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 text-white'
+                    }`}
+                  onClick={openBuyAll}
+                  disabled={items.length === 0}
+                >
+                  BuyALL
+                </button>
+
               </div>
             </div>
           </div>

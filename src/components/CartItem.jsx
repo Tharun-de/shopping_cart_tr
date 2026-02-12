@@ -7,73 +7,17 @@ import { Trash } from 'lucide-react'
 
 const CartItem = ({ item }) => {
     const dispatch = useDispatch()
-    const handleRemoveFromCart = async () => {
-        try {
-            const res = await fetch(`${import.meta.env.VITE_SERVER_URL}/api/cart/remove/${item.id}`, {
-                method: "DELETE",
-                credentials: 'include'
-            })
-            const data = await res.json()
-
-            if (data.success) {
-                dispatch(removeFromCart(item.id))
-                toast.success(data.message)
-
-
-            } else {
-                toast.error(data.message)
-            }
-
-        } catch (error) {
-            toast.error("Something went wrong.")
-            console.log(error)
-        }
+    const handleRemoveFromCart = () => {
+        dispatch(removeFromCart(item.id))
+        toast.success('Removed from cart')
     }
-    const handleIncrement = async () => {
-        try {
-            const res = await fetch(`${import.meta.env.VITE_SERVER_URL}/api/cart/increment/${item.id}`, {
-                method: "POST",
-                credentials: 'include'
-            })
-            const data = await res.json()
-
-            if (data.success) {
-
-                toast.success(data.message)
-                dispatch(incrementQuantity(item.id))
-
-            } else {
-                toast.error(data.message)
-            }
-
-        } catch (error) {
-            toast.error("Something went wrong.")
-            console.log(error)
-        }
+    const handleIncrement = () => {
+        dispatch(incrementQuantity(item.id))
     }
-    const handleDecrement = async () => {
-        try {
-            const res = await fetch(`${import.meta.env.VITE_SERVER_URL}/api/cart/decrement/${item.id}`, {
-                method: "POST",
-                credentials: 'include'
-            })
-            const data = await res.json()
-
-            if (data.success) {
-
-                toast.success(data.message)
-                dispatch(decrementQuantity(item.id))
-
-            } else {
-                toast.error(data.message)
-            }
-
-        } catch (error) {
-            toast.error("Something went wrong.")
-            console.log(error)
-        }
+    const handleDecrement = () => {
+        if (item.quantity <= 1) return
+        dispatch(decrementQuantity(item.id))
     }
-    console.log(item)
 
     return (
 

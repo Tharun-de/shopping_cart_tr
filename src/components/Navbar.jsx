@@ -44,6 +44,7 @@ const Navbar = ({ isDarkMode, setIsDarkMode }) => {
           {user ? (
             <>
               <Link to="/cart">Cart</Link>
+              <Link to="/my-orders">My Orders</Link>
               <button className="px-4 py-1 bg-red-500 text-white rounded-lg" onClick={handleLogout}>
                 Logout
               </button>

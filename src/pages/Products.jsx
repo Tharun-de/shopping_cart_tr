@@ -10,6 +10,7 @@ const Products = () => {
 
   const [active,setActive] = useState(0)
   const categories = [
+  "All",
   "beauty",
   "fragrances",
   "furniture",
@@ -58,6 +59,9 @@ const Products = () => {
     <section className='min-h-screen w-full'>
      
       <div className="container p-5 mx-auto">
+      <div className="mb-4">
+        <h2 className="text-xl font-semibold">Category: {category}</h2>
+      </div>
       <div className='flex gap-5 items-center justify-start overflow-x-scroll mb-10'>
         {categories.map((category, index) => (
           <button 

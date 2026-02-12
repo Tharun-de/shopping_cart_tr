@@ -17,16 +17,22 @@ import Footer from './components/Footer'
 import NotFound from './pages/NotFound'
 import Cancel from './pages/Cancel'
 import Success from './pages/Success'
+import Checkout from './pages/Checkout'
+import MyOrders from './pages/MyOrders'
 
 const App = () => {
   const dispatch = useDispatch()
   const [isDarkMode,setIsDarkMode] = useState(false)
   const getUser = () => {
-    getUserFromServer().then((data) => {
+    return getUserFromServer().then((data) => {
       if (data.success) {
         dispatch(setUser(data.user))
-        dispatch(setCart(data.user.cart))
+        // Cart is handled locally on frontend; don't wipe local cart on login.
+        if (Array.isArray(data.user?.cart) && data.user.cart.length > 0) {
+          dispatch(setCart(data.user.cart))
+        }
       }
+      return data
     })
   }
   useEffect(() => {
@@ -43,8 +49,10 @@ const App = () => {
         <Route path="/products" element={<Products />} />
         <Route path="/products/:id" element={<ProductDetails />} />
         <Route path="/cart" element={<Cart />} />
+        <Route path="/checkout" element={<Checkout />} />
+        <Route path="/my-orders" element={<MyOrders />} />
         <Route path="/login" element={<Login getUser={getUser} />} />
-        <Route path="/register" element={<Register />} />
+        <Route path="/register" element={<Register getUser={getUser} />} />
         <Route path="/success" element={<Success getUser={getUser}/>} />
         <Route path="/cancel" element={<Cancel />} />
         <Route path="/*" element={<NotFound />} />
